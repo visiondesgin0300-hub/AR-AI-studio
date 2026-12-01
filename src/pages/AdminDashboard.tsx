@@ -9,6 +9,7 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { BookCover } from '../components/BookCover';
 import { MOCK_BOOKS, MOCK_USERS, SHELF_IDS } from '../data/mockData';
+import { getMarkerForShelf, MARKER_PHYSICAL_SIZE_METERS } from '../lib/arMarkers';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, displayName, bookTitle, bookAuthor } from '../lib/utils';
 import { User, Book } from '../types';
@@ -77,7 +78,7 @@ export function AdminDashboard() {
   const [editingItem, setEditingItem] = useState<{ type: 'user' | 'book' | 'facility'; data: any } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [bookFilter, setBookFilter] = useState('all');
-  const [qrSection, setQrSection] = useState<'shelves' | 'books' | 'facilities'>('shelves');
+  const [qrSection, setQrSection] = useState<'shelves' | 'markers' | 'books' | 'facilities'>('shelves');
   // Two different things arrive in this tab: a request is a question waiting
   // for a reply, a rating is an opinion to read. They were listed together, so
   // a support ticket sat in the same queue as "the AR navigation is great".
@@ -713,6 +714,9 @@ export function AdminDashboard() {
                         qrSection === 'shelves'
                           ? [[ar ? 'الرف' : 'Shelf', ar ? 'رمز AR' : 'AR code'],
                              ...SHELVES.map(id => [id, `ARLIBRARY:SHELF:${id}`])]
+                          : qrSection === 'markers'
+                          ? [[ar ? 'الرف' : 'Shelf', ar ? 'رقم العلامة' : 'Marker #', ar ? 'ملف الصورة' : 'Image file'],
+                             ...SHELVES.map(id => [id, getMarkerForShelf(id) ?? '', getMarkerForShelf(id) !== undefined ? `/ar/markers/marker-${getMarkerForShelf(id)}.png` : ''])]
                           : qrSection === 'books'
                           ? [[ar ? 'العنوان' : 'Title', ar ? 'الرف' : 'Shelf', ar ? 'رمز AR' : 'AR code'],
                              ...books.map(bk => [bookTitle(bk, language), bk.shelf || '', `ARLIBRARY:BOOK:${bk.id}`])]
@@ -728,7 +732,7 @@ export function AdminDashboard() {
 
                 {/* Section switcher */}
                 <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-900 border border-slate-200/50 dark:border-white/5 p-1.5 rounded-2xl w-fit shadow-inner">
-                  {([['shelves', ar ? 'الأرفف' : 'Shelves'], ['books', ar ? 'الكتب' : 'Books'], ['facilities', ar ? 'المرافق' : 'Facilities']] as const).map(([id, label]) => (
+                  {([['shelves', ar ? 'الأرفف' : 'Shelves'], ['markers', ar ? 'علامات الأرفف 3×3' : 'Shelf markers 3×3'], ['books', ar ? 'الكتب' : 'Books'], ['facilities', ar ? 'المرافق' : 'Facilities']] as const).map(([id, label]) => (
                     <button key={id} onClick={() => setQrSection(id)}
                       className={cn('px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all whitespace-nowrap',
                         qrSection === id ? 'bg-white dark:bg-slate-800 text-primary dark:text-accent shadow-md' : 'text-slate-400 hover:text-slate-600')}>
@@ -750,6 +754,37 @@ export function AdminDashboard() {
                           </div>
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {/* Shelf AR markers (3×3 barcode) — what the AR camera tracks to find the shelf */}
+                  {qrSection === 'markers' && (
+                    <div className="space-y-4">
+                      <p className={cn('text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed', dir === 'rtl' ? 'text-right' : '')}>
+                        {ar
+                          ? `اطبع كل علامة بحجم ${MARKER_PHYSICAL_SIZE_METERS * 100} سم واتركها بهامش أبيض حولها، ثم ألصقها على حافة الرف بجانب رمز AR الخاص به. كاميرا الواقع المعزز تتعقّب هذه العلامة لتوجيه الطالب إلى الرف.`
+                          : `Print each marker at ${MARKER_PHYSICAL_SIZE_METERS * 100} cm with its white margin, and stick it on the shelf edge next to that shelf's AR Code. The AR camera tracks this marker to guide students to the shelf.`}
+                      </p>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                        {SHELVES.map(shelfId => {
+                          const markerId = getMarkerForShelf(shelfId);
+                          return (
+                            <div key={shelfId} className="official-card p-5 flex flex-col items-center gap-3 bg-white dark:bg-slate-900 border-slate-100 dark:border-white/5 shadow-lg hover:shadow-xl transition-shadow">
+                              {markerId !== undefined ? (
+                                <div className="bg-white p-[18px] rounded-lg">
+                                  <img src={`/ar/markers/marker-${markerId}.png`} alt={`AR marker ${markerId}`} width={84} height={84} style={{ imageRendering: 'pixelated' }} />
+                                </div>
+                              ) : (
+                                <div className="w-[120px] h-[120px] rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-400">{ar ? 'لا توجد علامة' : 'No marker'}</div>
+                              )}
+                              <div className="text-center">
+                                <div className="text-sm font-black text-primary dark:text-white">{ar ? `رف ${shelfId}` : `Shelf ${shelfId}`}</div>
+                                <div className="text-[9px] font-mono text-slate-400 mt-1">{markerId !== undefined ? (ar ? `علامة رقم ${markerId}` : `Marker #${markerId}`) : '—'}</div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
 
