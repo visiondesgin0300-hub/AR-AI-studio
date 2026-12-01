@@ -578,7 +578,7 @@ export function LibraryMap() {
                     <div className="flex-1 relative overflow-hidden rounded-none roomy:rounded-2xl bg-[#0A0E1C] min-h-0 roomy:min-h-[520px]">
                       <iframe
                         ref={arInlineIframeRef}
-                        src={`/library-ar-floor.html?lang=${language}`}
+                        src={`/library-ar-floor.html?chrome=off&lang=${language}`}
                         className="absolute inset-0 w-full h-full border-0"
                         title={language === 'ar' ? 'خريطة الرفوف AR' : 'AR Floor Map'}
                         allow="camera; microphone; accelerometer; gyroscope"
@@ -693,9 +693,6 @@ export function LibraryMap() {
                                   <div>
                                     <p className="text-white/70 font-black text-sm">
                                       {language === 'ar' ? 'اختر كتاباً لبدء التنقل' : 'Select a book to navigate'}
-                                    </p>
-                                    <p className="text-white/30 text-[10px] mt-0.5">
-                                      {language === 'ar' ? 'أو ابحث في لوحة WAYFINDING' : 'or search in the WAYFINDING panel'}
                                     </p>
                                   </div>
                                 </motion.div>
@@ -1260,7 +1257,7 @@ export function LibraryMap() {
               {/* iframe — explicit z-index so overlays sit on top */}
               <iframe
                 ref={arIframeRef}
-                src={`/library-ar-floor.html?lang=${language}`}
+                src={`/library-ar-floor.html?chrome=off&lang=${language}`}
                 className="absolute inset-0 w-full h-full border-0"
                 style={{ zIndex: 1 }}
                 title={language === 'ar' ? 'خريطة الرفوف AR' : 'AR Floor Map'}
