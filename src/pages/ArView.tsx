@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Navigation, X, MoveUp, ShieldCheck, User as UserIcon, ScanLine, Compass, Radar, AlertTriangle } from 'lucide-react';
+import { Navigation, X, ShieldCheck, ScanLine, Radar, AlertTriangle } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion } from 'motion/react';
 import { useLanguage } from '../hooks/useLanguage';
@@ -464,56 +464,6 @@ export function ArView({ book, onClose }: ArViewProps) {
           )}
         </div>
       )}
-
-      {/* AR HUD - Bottom Floating Card */}
-      <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-2xl pointer-events-none">
-         <motion.div
-           initial={{ y: 50, opacity: 0 }}
-           animate={{ y: 0, opacity: 1 }}
-           className={cn("glass-panel p-8 bg-black/40 border-white/30 backdrop-blur-3xl flex items-center gap-10 shadow-[0_50px_100px_rgba(0,0,0,0.8)] rounded-[3rem]", dir === 'rtl' ? 'flex-row-reverse text-right font-sans' : 'flex-row text-left font-sans')}
-         >
-            <div className="relative shrink-0">
-               <img src={book.coverUrl} className="w-20 h-32 object-cover rounded-2xl shadow-2xl border-2 border-white/30" alt="" referrerPolicy="no-referrer" />
-               <div className={cn("absolute -top-3 bg-accent text-primary w-10 h-10 rounded-full flex items-center justify-center border-4 border-black/40 font-black text-xs shadow-xl font-mono", dir === 'rtl' ? '-left-3' : '-right-3')}>
-                 AR
-               </div>
-            </div>
-
-            <div className="flex-1 space-y-4">
-               <div>
-                  <div className="text-[10px] font-black text-accent uppercase tracking-[0.3em] mb-2">{t('targetBook')}</div>
-                  <h4 className="text-white font-black text-2xl leading-tight tracking-tight">{book.title}</h4>
-                  <div className="text-xs font-bold text-white/50 uppercase mt-1 tracking-widest leading-relaxed flex items-center gap-2">
-                    <UserIcon className="w-3.5 h-3.5" />
-                    {book.author}
-                  </div>
-               </div>
-
-               <div className={cn("flex items-center gap-4", dir === 'rtl' ? 'flex-row-reverse' : 'flex-row')}>
-                  <div className="flex items-center gap-3 bg-white/5 px-4 py-2 rounded-xl border border-white/10">
-                    <div className={cn("w-2 h-2 rounded-full", markerFound ? "bg-emerald-500 animate-ping" : "bg-white/30")}></div>
-                    <span className="text-xs font-black text-white">{t('distanceMeters', { distance: distance !== null ? distance.toFixed(1) : '--' })}</span>
-                  </div>
-                  <div className="flex items-center gap-3 bg-white/5 px-4 py-2 rounded-xl border border-white/10">
-                    <Compass className="w-4 h-4 text-accent" />
-                    <span className="text-xs font-black text-white">{t('bookHall', { section: book.section })}</span>
-                  </div>
-               </div>
-            </div>
-
-            <div className={cn("flex flex-col items-center justify-center gap-3 py-6 px-10 border-white/10", dir === 'rtl' ? 'border-l' : 'border-r')}>
-               <motion.div
-                 animate={{ y: [0, -15, 0], scale: [1, 1.2, 1] }}
-                 transition={{ duration: 1.5, repeat: Infinity }}
-               >
-                 <div className="w-16 h-16 bg-accent rounded-[2rem] flex items-center justify-center text-primary shadow-[0_0_40px_rgba(217,179,16,0.3)]">
-                    <MoveUp className="w-8 h-8" />
-                 </div>
-               </motion.div>
-               <span className="text-[9px] font-black text-white uppercase tracking-[0.2em] whitespace-nowrap">{distance !== null && distance < 1 ? t('reachedDestination') : t('advanceForward')}</span>
-            </div>
-         </motion.div>
-      </div>
 
     </motion.div>
   );
