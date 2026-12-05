@@ -1,17 +1,10 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Brain, Globe, Search, BookOpen, Map as MapIcon, Camera, LogIn, Users, VolumeX, Monitor, Printer, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Brain, Globe, LogIn, Users, VolumeX, Monitor, Printer, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../hooks/useLanguage';
 import { cn } from '../lib/utils';
 import { RafeeqAvatar } from '../components/RafeeqAvatar';
-
-const STEPS = [
-  { icon: Search, ar: 'ابحث عن كتابك', arDesc: 'ابحث في الفهرس الذكي بالاسم أو الموضوع', en: 'Search your book', enDesc: 'Search the smart index by title or subject' },
-  { icon: BookOpen, ar: 'حدّد الموقع', arDesc: 'افتح تفاصيل الكتاب واضغط "تحديد الموقع"', en: 'Locate it', enDesc: 'Open the book details and tap "Locate"' },
-  { icon: MapIcon, ar: 'اتبع الخريطة', arDesc: 'شاهد المسار المضيء على خريطة المكتبة', en: 'Follow the map', enDesc: 'See the glowing path on the library map' },
-  { icon: Camera, ar: 'وجّه الكاميرا', arDesc: 'استخدم الواقع المعزز للوصول للرف مباشرة', en: 'Point your camera', enDesc: 'Use AR to walk straight to the shelf' },
-];
 
 // Same icon/copy as FacilitiesMap.tsx's facility list, kept in sync so a
 // visitor sees the same four facilities here that they'll find once inside.
@@ -103,12 +96,6 @@ export function Landing() {
                 <LogIn className="w-4 h-4" />
                 {ar ? 'تسجيل الدخول' : 'Log In'}
               </button>
-              <a
-                href="#how-it-works"
-                className="text-sm font-black text-primary/70 dark:text-white/70 hover:text-accent transition-colors underline decoration-2 decoration-accent/40 underline-offset-4"
-              >
-                {ar ? 'شاهد كيف تعمل' : 'See how it works'}
-              </a>
             </div>
           </motion.div>
 
@@ -209,49 +196,10 @@ export function Landing() {
           </motion.div>
         </div>
 
-        {/* ── How it works — a real 4-step sequence, so numbering here
-            actually encodes the order a user follows. ── */}
-        <div id="how-it-works" className="max-w-6xl mx-auto pt-8 scroll-mt-10">
-          <div className="text-center mb-12">
-            <h2 className="font-display text-2xl md:text-3xl font-bold text-primary dark:text-white tracking-tight mb-3">
-              {ar ? 'من البحث إلى الرف، بأربع خطوات' : 'From search to shelf, in four steps'}
-            </h2>
-            <div className="w-12 h-[3px] bg-accent rounded-full mx-auto" />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {STEPS.map((step, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-40px' }}
-                transition={{ delay: i * 0.08, duration: 0.5 }}
-                className={cn("flex flex-col gap-3", dir === 'rtl' ? 'items-end text-right' : 'items-start text-left')}
-              >
-                <div className={cn("flex items-center gap-3 w-full", dir === 'rtl' ? 'flex-row-reverse' : 'flex-row')}>
-                  <div className="w-11 h-11 rounded-2xl bg-primary/10 dark:bg-white/10 text-primary dark:text-accent flex items-center justify-center shrink-0">
-                    <step.icon className="w-5 h-5" />
-                  </div>
-                  <span className="text-[11px] font-black text-accent tracking-widest font-mono" dir="ltr">
-                    0{i + 1}
-                  </span>
-                </div>
-                <h3 className="text-sm font-black text-primary dark:text-white">
-                  {ar ? step.ar : step.en}
-                </h3>
-                <p className="text-[12px] text-slate-500 dark:text-slate-400 font-bold leading-relaxed">
-                  {ar ? step.arDesc : step.enDesc}
-                </p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-
         {/* ── Facilities — the same wayfinding also covers non-shelf
             destinations, so it gets its own quiet mention rather than
             competing with the hero for attention. ── */}
-        <div className="max-w-6xl mx-auto pt-20">
+        <div className="max-w-6xl mx-auto pt-12">
           <div className={cn(
             "official-card bg-white dark:bg-slate-900 rounded-[2rem] p-8 md:p-10 flex flex-col md:flex-row items-center gap-8 md:gap-12",
             dir === 'rtl' ? 'md:flex-row-reverse' : ''
