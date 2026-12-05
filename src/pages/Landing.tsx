@@ -6,6 +6,13 @@ import { useLanguage } from '../hooks/useLanguage';
 import { cn } from '../lib/utils';
 import { RafeeqAvatar } from '../components/RafeeqAvatar';
 
+// The three things a visitor does, in order: find it, walk to it, confirm it.
+const STEPS = [
+  { en: 'Search', enDesc: 'Books and rooms.', ar: 'ابحث', arDesc: 'الكتب والقاعات.' },
+  { en: 'Walk', enDesc: 'The route drawn for you on the AR map.', ar: 'امشِ', arDesc: 'المسار مرسوم لك على خريطة الواقع المعزز.' },
+  { en: 'Confirm', enDesc: 'The camera checks the book in your hand.', ar: 'تأكّد', arDesc: 'الكاميرا تتحقق من الكتاب الذي بيدك.' },
+];
+
 export function Landing() {
   const { dir, language, toggleLanguage, t } = useLanguage();
   const navigate = useNavigate();
@@ -187,6 +194,33 @@ export function Landing() {
           </motion.div>
         </div>
 
+        {/* ── Three steps ── */}
+        <div className="max-w-6xl mx-auto pt-16 md:pt-20">
+          <ol className={cn("grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-10", dir === 'rtl' ? 'text-right' : 'text-left')}>
+            {STEPS.map((step, i) => (
+              <motion.li
+                key={i}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-40px' }}
+                transition={{ delay: i * 0.08, duration: 0.5 }}
+                className={cn("flex items-center gap-4", dir === 'rtl' ? 'flex-row-reverse' : 'flex-row')}
+              >
+                <span className="w-12 h-12 rounded-full border-2 border-primary dark:border-white/70 text-primary dark:text-white flex items-center justify-center text-lg font-black shrink-0" dir="ltr">
+                  {i + 1}
+                </span>
+                <div>
+                  <h3 className="text-base font-black text-primary dark:text-white leading-tight">
+                    {ar ? step.ar : step.en}
+                  </h3>
+                  <p className="text-[13px] text-slate-500 dark:text-slate-400 font-bold leading-snug mt-0.5">
+                    {ar ? step.arDesc : step.enDesc}
+                  </p>
+                </div>
+              </motion.li>
+            ))}
+          </ol>
+        </div>
       </main>
 
       <footer className="relative z-10 px-8 pb-8">
