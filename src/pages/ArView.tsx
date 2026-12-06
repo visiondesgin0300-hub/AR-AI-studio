@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Navigation, X, ShieldCheck, ScanLine, Radar, AlertTriangle } from 'lucide-react';
+import { Navigation, X, ShieldCheck, ScanLine, Radar, AlertTriangle, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion } from 'motion/react';
 import { useLanguage } from '../hooks/useLanguage';
@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { ArToolkitSource, ArToolkitContext, ArMarkerControls } from '@ar-js-org/ar.js/three.js/build/ar-threex.mjs';
 import { getMarkerForShelf, MARKER_PHYSICAL_SIZE_METERS } from '../lib/arMarkers';
 import { Book } from '../types';
+import { getShelfPlacement, ordinal, AVG_SPINE_WIDTH_METERS, SPINE_HEIGHT_METERS } from '../lib/shelfOrder';
 
 interface ArViewProps {
   book: Book;
@@ -22,6 +23,14 @@ export function ArView({ book, onClose }: ArViewProps) {
   const [markerScreenPos, setMarkerScreenPos] = useState<{ x: number; y: number } | null>(null);
   const { t, dir, language } = useLanguage();
   const markerId = getMarkerForShelf(book.shelf);
+  const ar = language === 'ar';
+  // Where the book stands on the shelf, from call-number order (see shelfOrder.ts).
+  const placement = React.useMemo(() => getShelfPlacement(book), [book]);
+  const [bookScreenPos, setBookScreenPos] = useState<{ x: number; y: number } | null>(null);
+  // Smart Lens after the marker: the AI looks for the spine in the live frame.
+  const [spineState, setSpineState] = useState<'idle' | 'looking' | 'found' | 'notInView' | 'unavailable'>('idle');
+  const [spineBox, setSpineBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const bookWorldPosRef = useRef<THREE.Vector3 | null>(null);
 
   // Refs written by the RAF loop, read by the 80ms polling effect — avoids
   // hammering React state at 60fps while still keeping the floating label smooth.
@@ -137,6 +146,29 @@ export function ArView({ book, onClose }: ArViewProps) {
         cone.position.y = 0.4;
         displayGroup.add(cone);
 
+        // Estimated spot of the book on the shelf: a highlight the size of a
+        // spine, to the right of the marker, with an arrow bobbing above it.
+        let bookArrow: THREE.Mesh | null = null;
+        let bookArrowBaseZ = 0;
+        if (placement) {
+          const bookGroup = new THREE.Group();
+          bookGroup.position.set(placement.x, 0.005, placement.z);
+          const spine = new THREE.PlaneGeometry(AVG_SPINE_WIDTH_METERS, SPINE_HEIGHT_METERS);
+          const fill = new THREE.Mesh(spine, new THREE.MeshBasicMaterial({ color: 0xd9b310, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false }));
+          fill.rotation.x = -Math.PI / 2;
+          bookGroup.add(fill);
+          const outline = new THREE.LineSegments(new THREE.EdgesGeometry(spine), new THREE.LineBasicMaterial({ color: 0xd9b310 }));
+          outline.rotation.x = -Math.PI / 2;
+          bookGroup.add(outline);
+          bookArrow = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.045, 20), new THREE.MeshBasicMaterial({ color: 0xd9b310 }));
+          bookArrow.rotation.x = Math.PI / 2; // tip points down the shelf, at the spine
+          bookArrowBaseZ = -SPINE_HEIGHT_METERS / 2 - 0.04;
+          bookArrow.position.z = bookArrowBaseZ;
+          bookGroup.add(bookArrow);
+          displayGroup.add(bookGroup);
+        }
+        const bookLocal = placement ? new THREE.Vector3(placement.x, 0, placement.z) : null;
+
         const source = new ArToolkitSource({
           sourceType: 'webcam',
           sourceWidth: 640,
@@ -230,13 +262,19 @@ export function ArView({ book, onClose }: ArViewProps) {
               setDistance(markerRoot.position.length());
               setMarkerFound(true);
               markerWorldPosRef.current = markerRoot.position.clone();
+              if (bookLocal) {
+                displayGroup.updateMatrixWorld();
+                bookWorldPosRef.current = displayGroup.localToWorld(bookLocal.clone());
+              }
             } else if (lostFrames <= LOST_GRACE_FRAMES) {
               lostFrames += 1;
             } else {
               displayGroup.visible = false;
               setMarkerFound(false);
               markerWorldPosRef.current = null;
+              bookWorldPosRef.current = null;
             }
+            if (bookArrow) bookArrow.position.z = bookArrowBaseZ + 0.012 * Math.sin(performance.now() / 260);
             webglRenderer.render(scene, camera);
             rafId = requestAnimationFrame(animate);
           } catch (err) {
@@ -268,7 +306,7 @@ export function ArView({ book, onClose }: ArViewProps) {
       glRendererRef.current = null;
       markerWorldPosRef.current = null;
     };
-  }, [book.shelf, t]);
+  }, [book.shelf, t, placement]);
 
   // Poll the RAF-written refs at ~12fps to project the 3D marker position onto
   // 2D screen coordinates for the floating HTML info label.
@@ -279,6 +317,7 @@ export function ArView({ book, onClose }: ArViewProps) {
       const rend = glRendererRef.current;
       if (!pos || !cam || !rend) {
         setMarkerScreenPos(null);
+        setBookScreenPos(null);
         return;
       }
       const w = rend.domElement.clientWidth || window.innerWidth;
@@ -289,9 +328,76 @@ export function ArView({ book, onClose }: ArViewProps) {
         x: Math.round((v.x * 0.5 + 0.5) * w),
         y: Math.round((-v.y * 0.5 + 0.5) * h),
       });
+      const bp = bookWorldPosRef.current;
+      if (bp) {
+        const b = bp.clone().project(cam);
+        setBookScreenPos({ x: Math.round((b.x * 0.5 + 0.5) * w), y: Math.round((-b.y * 0.5 + 0.5) * h) });
+      } else {
+        setBookScreenPos(null);
+      }
     }, 80);
     return () => clearInterval(timer);
   }, []);
+
+  // Once the shelf marker is locked, ask the vision AI every few seconds where
+  // the book's spine is in the live frame, and outline it on screen.
+  useEffect(() => {
+    if (!markerFound || spineState === 'unavailable') return;
+    let cancelled = false;
+    let busy = false;
+    const canvas = document.createElement('canvas');
+    const look = async () => {
+      if (busy || cancelled) return;
+      const video = document.getElementById('arjs-video') as HTMLVideoElement | null;
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      busy = true;
+      setSpineState((s) => (s === 'found' ? s : 'looking'));
+      try {
+        const vw = video.videoWidth, vh = video.videoHeight;
+        canvas.width = vw; canvas.height = vh;
+        canvas.getContext('2d')?.drawImage(video, 0, 0, vw, vh);
+        const imageData = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+        const res = await fetch('/api/spine-find', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageData,
+            bookId: book.id,
+            expectedPosition: placement ? `${ordinal(placement.index + 1, false)} of ${placement.count}` : undefined,
+          }),
+        });
+        const data = res.ok ? await res.json() : { found: false, error: true };
+        if (cancelled) return;
+        if (data.unavailable) { setSpineState('unavailable'); setSpineBox(null); return; }
+        if (data.found && Array.isArray(data.box)) {
+          // The video is shown with object-fit: cover, so map the frame's
+          // normalised box onto the cropped, scaled picture on screen.
+          const W = video.clientWidth || window.innerWidth, H = video.clientHeight || window.innerHeight;
+          const sc = Math.max(W / vw, H / vh);
+          const ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2;
+          const [ymin, xmin, ymax, xmax] = data.box as number[];
+          setSpineBox({ x0: ox + (xmin / 1000) * vw * sc, y0: oy + (ymin / 1000) * vh * sc, x1: ox + (xmax / 1000) * vw * sc, y1: oy + (ymax / 1000) * vh * sc });
+          setSpineState('found');
+        } else {
+          setSpineBox(null);
+          setSpineState('notInView');
+        }
+      } catch {
+        if (!cancelled) setSpineState('notInView');
+      } finally {
+        busy = false;
+      }
+    };
+    const first = window.setTimeout(look, 1200);
+    const timer = window.setInterval(look, 4000);
+    return () => { cancelled = true; window.clearTimeout(first); window.clearInterval(timer); };
+  }, [markerFound, book.id, placement, spineState === 'unavailable']);
+
+  useEffect(() => {
+    if (!markerFound) { setSpineBox(null); setSpineState((s) => (s === 'unavailable' ? s : 'idle')); }
+  }, [markerFound]);
+
+  const neighbourName = (b?: Book) => (b ? (ar ? b.title : (b.titleEn ?? b.title)) : null);
 
   return (
     <motion.div
@@ -360,6 +466,68 @@ export function ArView({ book, onClose }: ArViewProps) {
           {/* Crosshair dot at marker */}
           <div className="w-3 h-3 rounded-full border-2 border-accent bg-accent/30 mx-auto shadow-[0_0_8px_rgba(217,179,16,0.8)]" />
         </motion.div>
+      )}
+
+
+      {/* ── Where the book is on this shelf: estimate from call-number order,
+          confirmed by the AI spine finder when it can read the spine ── */}
+      {markerFound && placement && bookScreenPos && spineState !== 'found' && (
+        <div
+          className="absolute pointer-events-none z-[15]"
+          style={{
+            left: Math.max(90, Math.min(bookScreenPos.x, window.innerWidth - 90)),
+            top: Math.max(110, Math.min(bookScreenPos.y - 90, window.innerHeight - 220)),
+            transform: 'translate(-50%, -100%)',
+          }}
+        >
+          <div className={cn('bg-black/80 border border-accent/60 backdrop-blur-xl rounded-2xl px-3 py-2 shadow-2xl max-w-[230px]', dir === 'rtl' ? 'text-right' : 'text-left')}>
+            <div className="text-[9px] font-black text-accent uppercase tracking-[0.2em]">{ar ? 'كتابك هنا تقريبًا' : 'Your book is about here'}</div>
+            <div className="text-white text-[11px] font-black leading-snug mt-0.5">
+              {ar
+                ? `${ordinal(placement.index + 1, true)} من اليسار (من ${placement.count})`
+                : `${ordinal(placement.index + 1, false)} from the left (of ${placement.count})`}
+            </div>
+            {(placement.left || placement.right) && (
+              <div className="text-white/55 text-[10px] font-bold leading-snug line-clamp-2">
+                {placement.left && placement.right
+                  ? (ar ? `بين «${neighbourName(placement.left)}» و«${neighbourName(placement.right)}»` : `Between “${neighbourName(placement.left)}” and “${neighbourName(placement.right)}”`)
+                  : placement.left
+                  ? (ar ? `بعد «${neighbourName(placement.left)}»` : `After “${neighbourName(placement.left)}”`)
+                  : (ar ? `قبل «${neighbourName(placement.right)}»` : `Before “${neighbourName(placement.right)}”`)}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {spineState === 'found' && spineBox && (
+        <div
+          className="absolute pointer-events-none z-[16] rounded-lg border-[3px] border-emerald-400 shadow-[0_0_24px_rgba(52,211,153,0.6)]"
+          style={{ left: spineBox.x0 - 6, top: spineBox.y0 - 6, width: spineBox.x1 - spineBox.x0 + 12, height: spineBox.y1 - spineBox.y0 + 12 }}
+        >
+          <div className="absolute -top-9 left-1/2 -translate-x-1/2 bg-emerald-500 text-white rounded-xl px-3 py-1.5 text-[10px] font-black uppercase tracking-widest shadow-xl whitespace-nowrap flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            {ar ? 'هذا كتابك' : 'This is your book'}
+          </div>
+        </div>
+      )}
+
+      {markerFound && placement && (
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+          <div className={cn('bg-black/70 border border-white/15 backdrop-blur-xl rounded-full px-4 py-2 shadow-xl flex items-center gap-2 text-[10px] font-black uppercase tracking-widest whitespace-nowrap',
+            spineState === 'found' ? 'text-emerald-400' : spineState === 'looking' ? 'text-accent' : 'text-white/70')}>
+            <Sparkles className={cn('w-3.5 h-3.5', spineState === 'looking' && 'animate-pulse')} />
+            {spineState === 'found'
+              ? (ar ? 'العدسة الذكية وجدت الكعب' : 'Smart Lens found the spine')
+              : spineState === 'looking'
+              ? (ar ? 'العدسة الذكية تبحث عن الكعب…' : 'Smart Lens is looking for the spine…')
+              : spineState === 'notInView'
+              ? (ar ? 'وجّه الكاميرا نحو السهم الأصفر' : 'Point the camera at the yellow arrow')
+              : spineState === 'unavailable'
+              ? (ar ? 'الموقع تقديري حسب رقم الاستدعاء' : 'Position estimated from the call number')
+              : (ar ? 'جارٍ التجهيز…' : 'Getting ready…')}
+          </div>
+        </div>
       )}
 
       {/* Searching prompt - shown until the physical shelf marker is actually recognized */}

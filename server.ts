@@ -698,6 +698,65 @@ app.post("/api/book-insight", async (req, res) => {
 
 // Real camera-based AR scan: Gemini Vision analyzes a captured frame and
 // picks the most contextually relevant book from the library catalogue.
+// Smart Lens after the shelf marker: the AR view already knows the student is
+// at the right shelf, so it sends a camera frame plus the book it is looking
+// for, and the vision model returns where that book's spine is in the frame.
+app.post("/api/spine-find", async (req, res) => {
+  const { imageData, bookId, expectedPosition } = req.body || {};
+  if (!imageData || typeof imageData !== 'string' || !bookId) {
+    return res.status(400).json({ error: "Missing imageData or bookId" });
+  }
+  const book = MOCK_BOOKS.find((b) => b.id === bookId);
+  if (!book) return res.status(404).json({ error: "Unknown book" });
+
+  const client = getGeminiClient();
+  if (!client) return res.json({ found: false, unavailable: true });
+
+  try {
+    const response = await client.models.generateContent({
+      model: "gemini-1.5-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { inlineData: { mimeType: "image/jpeg", data: imageData } } as any,
+            {
+              text: `This photo is from a phone camera pointed at a library shelf. Find the spine of this book:
+Title: "${book.titleEn ?? book.title}"${book.titleEn ? ` (Arabic title: "${book.title}")` : ''}
+Author: ${book.authorEn ?? book.author}
+Call number on its spine label: ${book.callNumber ?? 'unknown'}
+${expectedPosition ? `Hint: it is shelved in call-number order and should be about the ${expectedPosition} book from the left end of the shelf.` : ''}
+
+Read the spine text and spine labels. Only answer found=true if you can actually read this title, author or call number on a spine.
+Reply with JSON only: { "found": boolean, "box_2d": [ymin, xmin, ymax, xmax] (integers 0-1000, normalised to the image, the spine only), "confidence": number 0-1, "seen": "the spine text you read, short" }`
+            }
+          ]
+        }
+      ] as any,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            found: { type: Type.BOOLEAN },
+            box_2d: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+            confidence: { type: Type.NUMBER },
+            seen: { type: Type.STRING },
+          },
+          required: ["found"],
+        },
+      },
+    });
+    const parsed = JSON.parse(response.text || "{}");
+    const box = Array.isArray(parsed.box_2d) && parsed.box_2d.length === 4 ? parsed.box_2d.map((v: number) => Math.max(0, Math.min(1000, Number(v) || 0))) : null;
+    const found = !!parsed.found && !!box && box[2] > box[0] && box[3] > box[1];
+    return res.json({ found, box: found ? box : null, confidence: Number(parsed.confidence) || 0, seen: parsed.seen || null });
+  } catch (error: any) {
+    console.error("Gemini Spine Find Error:", error?.message || error);
+    return res.json({ found: false, error: true });
+  }
+});
+
 app.post("/api/vision-scan", async (req, res) => {
   const { imageData } = req.body || {};
   if (!imageData || typeof imageData !== 'string') {
