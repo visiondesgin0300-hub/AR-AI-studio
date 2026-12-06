@@ -1,0 +1,60 @@
+name: Android APK
+
+# Builds the Android app (Capacitor) from main and publishes the APK to the
+# "apk-build" branch as Rafeeq.apk, so it can be downloaded without opening
+# the Actions page. Also kept as a workflow artifact.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the web app for the device
+        run: npm run build
+        env:
+          # The screens run from the device; /api calls go to the live server.
+          VITE_API_BASE: https://arlibrary.onrender.com
+
+      - run: npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build the APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Publish the APK to the apk-build branch
+        run: |
+          mkdir -p /tmp/out
+          cp android/app/build/outputs/apk/debug/app-debug.apk /tmp/out/Rafeeq.apk
+          cd /tmp/out
+          git init -q
+          git checkout -q -b apk-build
+          git add Rafeeq.apk
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Rafeeq APK from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rafeeq-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

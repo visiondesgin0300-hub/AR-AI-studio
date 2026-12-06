@@ -15,6 +15,22 @@ const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 // Limit body size — prevents oversized payloads on all routes
 app.use(express.json({ limit: "2mb" }));
 
+// The Android app (Capacitor) loads its screens from https://localhost on the
+// device and calls this server for /api, which is a cross-origin request.
+// Allow exactly those app origins; browsers on the website are same-origin.
+const NATIVE_APP_ORIGINS = new Set(['https://localhost', 'capacitor://localhost']);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && NATIVE_APP_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
+
 // Rate limiting — AI routes are expensive; cap each IP to 30 req/min
 const aiLimiter = rateLimit({
   windowMs: 60 * 1000,
