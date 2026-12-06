@@ -762,8 +762,8 @@ export function AdminDashboard() {
                     <div className="space-y-4">
                       <p className={cn('text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed', dir === 'rtl' ? 'text-right' : '')}>
                         {ar
-                          ? `اطبع كل علامة بحجم ${MARKER_PHYSICAL_SIZE_METERS * 100} سم واتركها بهامش أبيض حولها، ثم ألصقها على حافة الرف بجانب رمز AR الخاص به. كاميرا الواقع المعزز تتعقّب هذه العلامة لتوجيه الطالب إلى الرف.`
-                          : `Print each marker at ${MARKER_PHYSICAL_SIZE_METERS * 100} cm with its white margin, and stick it on the shelf edge next to that shelf's AR Code. The AR camera tracks this marker to guide students to the shelf.`}
+                          ? `اطبع كل علامة بحجم ${MARKER_PHYSICAL_SIZE_METERS * 100} سم واتركها بهامش أبيض حولها، ثم ألصقها على حافة الرف عند طرفه الأيسر (تحت أول كتاب) بجانب رمز AR الخاص به. كاميرا الواقع المعزز تتعقّب هذه العلامة لتوجيه الطالب إلى الرف، ثم تحدد مكان الكتاب بالنسبة لها حسب ترتيب أرقام الاستدعاء.`
+                          : `Print each marker at ${MARKER_PHYSICAL_SIZE_METERS * 100} cm with its white margin, and stick it on the shelf edge at the left end of the shelf (below the first book), next to that shelf's AR Code. The AR camera tracks this marker to guide students to the shelf, then places the book relative to it using call-number order.`}
                       </p>
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
                         {SHELVES.map(shelfId => {
